@@ -74,7 +74,7 @@ package
          textFormat.align = "center";
          tf.defaultTextFormat = textFormat;
          tf.setTextFormat(textFormat);
-         tf.filters = [new DropShadowFilter(2,45,0,1,1,1,1,BitmapFilterQuality.HIGH)];
+         tf.filters = [new GlowFilter(0)];
          tf.visible = true;
          addChild(tf);
          return tf;
