@@ -55,6 +55,7 @@ package
          var img:* = new ImageFixtureRef();
          img.visible = true;
          ImageHolder.addChild(img);
+         ImageHolder.filters = [new GlowFilter(0)];
          return img;
       }
       
