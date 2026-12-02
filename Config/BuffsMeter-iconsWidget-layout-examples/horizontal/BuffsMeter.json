@@ -109,6 +109,7 @@
 			},
 		},
 		"customIcons": {
+			"xp": ["double xp", "triple xp"],
 			"team": ["team bonus"],
 			"lunchbox": ["very well rested"],
 			"banner": ["scout's call", "scout's code", "scout's courage"],
@@ -210,7 +211,8 @@
 		//"color": "0x007700",
 		//"warningColor": "0x990099",
 		"customDurations": {
-			"10800": ["pet rested", "lover's embrace"],
+			"14400": ["pet rested"],
+			"10800": ["lover's embrace"],
 			"7200": ["accuracy boost", "bobblehead"],
 			"5400": ["mirelurk fillets", "brain bombs", "broiled scorchbeast brain", "seared venison", "slice of birthday cake", "slice of pumpkin pie", "sweet roll", "carry weight booster"],
 			"3600": [

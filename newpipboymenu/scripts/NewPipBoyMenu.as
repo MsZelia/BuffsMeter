@@ -553,6 +553,7 @@ package
             this.m_CurrentPage.SharedData = this.m_CurrentBottomBarData;
             this.m_CurrentPage.OnEntry();
             this.m_CurrentPage.refreshCurrentTab();
+            this.m_AwaitingPageTabChange = true;
             this.HandleDataUpdate(uint.MAX_VALUE);
             this.UpdateBottomBar();
          }
