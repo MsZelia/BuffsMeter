@@ -25,7 +25,7 @@ package
       
       public static const MOD_NAME:String = "BuffsMeter";
       
-      public static const MOD_VERSION:String = "2.0.1";
+      public static const MOD_VERSION:String = "2.0.2";
       
       public static const FULL_MOD_NAME:String = MOD_NAME + " " + MOD_VERSION;
       
@@ -111,6 +111,8 @@ package
       
       private static const STRING_XP:String = "{xp}";
       
+      private static const STRING_XP_BANK:String = "{xpBank}";
+      
       private static const STRING_HUDMODE:String = "{HUDMode}";
       
       private static const STRING_SUBEFFECTS:String = "{subEffects}";
@@ -191,6 +193,8 @@ package
       private var _lastConfigUpdateTime:Number = 0;
       
       private var _lastProcessEventsTime:Number = 0;
+      
+      private var _lastXPChange:Number = 0;
       
       private var _isProcessEvents:Boolean = false;
       
@@ -1526,7 +1530,7 @@ package
          var offsetX:int = int(config.iconsWidget.offsetX);
          var offsetY:int = int(config.iconsWidget.offsetY);
          var maxTextLength:int = int(config.iconsWidget.text.maxLength);
-         var showItemCounts:Boolean = Boolean(config.iconsWidget.itemCount.enabled);
+         var showItemCounts:Boolean = Boolean(config.iconsWidget.itemCount.enabled) && this.isHudMenu;
          var mapCountableEffectNames:* = config.iconsWidget.itemCount.mapCountableEffectNames;
          for each(var effect in this.BuffData.activeEffects)
          {
@@ -1601,7 +1605,7 @@ package
                      text = getMappedEffectName(effect.text);
                      textColor = uint(effect.textColor);
                   }
-                  if(showItemCounts && this.isHudMenu && !effect.isDebuff && (COUNTABLE_EFFECT_TYPES[effect.type] || effect.type == "chems" && indexOfCaseSensitiveString(config.iconsWidget.itemCount.countChems,effect.text.toLowerCase()) != -1))
+                  if(showItemCounts && !effect.isDebuff && (COUNTABLE_EFFECT_TYPES[effect.type] || effect.type == "chems" && indexOfCaseSensitiveString(config.iconsWidget.itemCount.countChems,effect.text.toLowerCase()) != -1))
                   {
                      if(mapCountableEffectNames[effect.text] != null)
                      {
@@ -2078,7 +2082,12 @@ package
                         }
                         petData.progress = this.XPMeter.PetLevelUPBar.Percent == 1 ? 0 : this.XPMeter.PetLevelUPBar.Percent;
                         petData.nextLevelXP = this.requiredLevelUpPetXP;
+                        petData.previousXP = petData.currentXP;
                         petData.currentXP = int(petData.progress * petData.nextLevelXP);
+                        if(petData.previousXP != petData.currentXP)
+                        {
+                           this._lastXPChange = getTimer();
+                        }
                         displayMessage(formatPetXPBarText());
                         applyColor(add);
                         if(config.petXpBar.enabled)
@@ -2166,7 +2175,7 @@ package
       
       public function formatPetXPBarText() : String
       {
-         return config.petXpBar.text.replace(STRING_CURRENT_LEVEL,this.petData.level).replace(STRING_CURRENT_VALUE,this.petData.currentXP).replace(STRING_THRESHOLD_VALUE,this.petData.nextLevelXP).replace(STRING_PROGRESS,(100 * this.petData.progress).toFixed(1)).replace(STRING_LAST_CHANGE_VALUE,this.XPMeter.PlusSign_pet.text + this.XPMeter.NumberText_pet.text);
+         return config.petXpBar.text.replace(STRING_CURRENT_LEVEL,this.petData.level).replace(STRING_CURRENT_VALUE,this.petData.currentXP).replace(STRING_THRESHOLD_VALUE,this.petData.nextLevelXP).replace(STRING_PROGRESS,(100 * this.petData.progress).toFixed(1)).replace(STRING_LAST_CHANGE_VALUE,this.XPMeter.PlusSign_pet.text + this.XPMeter.NumberText_pet.text).replace(STRING_XP_BANK,int(Math.min((getTimer() - this._lastXPChange) / 1000,60)));
       }
       
       public function formatScoreBarText() : String

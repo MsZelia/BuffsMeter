@@ -50,7 +50,7 @@ package
       
       public static const DEFAULT_XP_BAR_FORMAT:String = "$$XP [{currentLevel}] {currentValue}/{thresholdValue} ({lastChangeValue})";
       
-      public static const DEFAULT_PET_XP_FORMAT:String = "$$PETXP [{currentLevel}] {currentValue}/{thresholdValue} ({lastChangeValue})";
+      public static const DEFAULT_PET_XP_FORMAT:String = "$$PETXP [{currentLevel}] {currentValue}/{thresholdValue} ({lastChangeValue}) [bank:{xpBank}]";
       
       public static const DEFAULT_SCORE_BAR_FORMAT:String = "$$SCORE [{currentRank}] {currentValue}/{thresholdValue} +{currentBoost}%";
       
