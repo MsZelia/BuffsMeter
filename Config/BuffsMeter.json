@@ -241,7 +241,7 @@
 	
 	"petXpBar": {
 		"enabled": true,
-		//text accepts: {text}, {currentLevel}, {progress}, {currentValue}, {thresholdValue}, {lastChangeValue}
+		//text accepts: {text}, {currentLevel}, {progress}, {currentValue}, {thresholdValue}, {lastChangeValue}, {xpBank}
 		"text": "{text} [{currentLevel}] {currentValue}/{thresholdValue} ({lastChangeValue})",
 		"alignVertical": "bottom", // top, center, bottom
 		"alignHorizontal": "left", // left, center, right
