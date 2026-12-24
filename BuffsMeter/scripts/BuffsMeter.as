@@ -25,7 +25,7 @@ package
       
       public static const MOD_NAME:String = "BuffsMeter";
       
-      public static const MOD_VERSION:String = "2.0.2";
+      public static const MOD_VERSION:String = "2.1.0";
       
       public static const FULL_MOD_NAME:String = MOD_NAME + " " + MOD_VERSION;
       
@@ -192,11 +192,11 @@ package
       
       private var _lastConfigUpdateTime:Number = 0;
       
-      private var _lastProcessEventsTime:Number = 0;
+      private var _lastProcessEffectsTime:Number = 0;
       
       private var _lastXPChange:Number = 0;
       
-      private var _isProcessEvents:Boolean = false;
+      private var _isProcessEffects:Boolean = false;
       
       private var topLevel:* = null;
       
@@ -298,6 +298,14 @@ package
       private var EffectIcons:Array = new Array();
       
       private var itemCounts:* = new Dictionary();
+      
+      private var equippedPerks:* = new Dictionary();
+      
+      private var durationsCache:* = new Dictionary();
+      
+      private var iconsCache:* = new Dictionary();
+      
+      private var effectColorsCache:* = new Dictionary();
       
       public function BuffsMeter()
       {
@@ -417,6 +425,7 @@ package
                BSUIDataManager.Subscribe("HUDModeData",this.updateVisibility);
                BSUIDataManager.Subscribe("SocialMenuData",this.updateIsSocialMenu);
                BSUIDataManager.Subscribe("PlayerInventoryData",this.updateItemCounts);
+               BSUIDataManager.Subscribe("PerksUIData",this.updatePerks);
                this.initConfigTimer();
                this.loadConfig();
             }
@@ -431,6 +440,7 @@ package
                   BSUIDataManager.Subscribe("HUDModeData",this.onHUDModeUpdate);
                   BSUIDataManager.Subscribe("HUDModeData",this.updateVisibility);
                   BSUIDataManager.Subscribe("SocialMenuData",this.updateIsSocialMenu);
+                  BSUIDataManager.Subscribe("PerksUIData",this.updatePerks);
                   stage.addEventListener(KeyboardEvent.KEY_DOWN,this.keyDownHandler,false,0,true);
                   stage.addEventListener(KeyboardEvent.KEY_UP,this.keyUpHandler,false,0,true);
                   this.initConfigTimer();
@@ -506,6 +516,7 @@ package
       
       public function onSelectMenu(selectItem:String) : *
       {
+         var effects:String;
          try
          {
             if(selectItem == HUDTOOLS_MENU_TOGGLE_CHECKLIST)
@@ -530,6 +541,7 @@ package
          }
          catch(e:Error)
          {
+            ShowHUDMessage("onSelectMenu error: " + e);
          }
       }
       
@@ -650,6 +662,28 @@ package
          }
       }
       
+      private function updatePerks(event:FromClientDataEvent) : void
+      {
+         var newPerks:*;
+         var perk:*;
+         try
+         {
+            if(event.data != null && event.data.perkCardDataA != null)
+            {
+               newPerks = new Dictionary();
+               for each(perk in event.data.perkCardDataA)
+               {
+                  newPerks[perk.text] = true;
+               }
+               this.equippedPerks = newPerks;
+            }
+         }
+         catch(e:Error)
+         {
+            ShowHUDMessage("updatePerks error: " + e);
+         }
+      }
+      
       private function onHUDModeUpdate(event:*) : void
       {
          if(event == null || event.data == null)
@@ -668,9 +702,9 @@ package
          else if(prevLoading)
          {
             this.lastLoadingTimeEnd = getTimer();
-            if(this._lastProcessEventsTime > this.lastLoadingTimeStart)
+            if(this._lastProcessEffectsTime > this.lastLoadingTimeStart)
             {
-               this.loadingTimeComp += (this.lastLoadingTimeEnd - this._lastProcessEventsTime) / 1000;
+               this.loadingTimeComp += (this.lastLoadingTimeEnd - this._lastProcessEffectsTime) / 1000;
             }
             else
             {
@@ -717,7 +751,7 @@ package
             if(jsonData && jsonData.time && jsonData.activeEffects)
             {
                BuffData = jsonData;
-               processEvents();
+               processEffects();
                refreshIconsConfig();
                isSortReversed = false;
                loadingTimeComp = 0;
@@ -751,12 +785,15 @@ package
                      BuffsMeterConfig.init(jsonData);
                      initTextField();
                      initTimers();
+                     durationsCache = new Dictionary();
+                     iconsCache = new Dictionary();
+                     effectColorsCache = new Dictionary();
                      _lastConfigUpdateTime = getTimer();
                      checklistVisibility = !config.checklistHiddenByDefault;
                      refreshIconsConfig();
-                     if(BuffData && BuffData.activeEffects)
+                     if(BuffData && BuffData.activeEffects && (config.prioritizeHUDToolsSyncOverSFE || !config.prioritizexScalSyncOverFile))
                      {
-                        processEvents();
+                        processEffects();
                      }
                      lastConfig = loader.data;
                   }
@@ -790,10 +827,32 @@ package
       public function loadEffects() : void
       {
          var loaderComplete:Function;
+         var pipboyEffects:String;
+         var decoder:JsonDecoderAsync;
          var url:URLRequest = null;
          var loader:URLLoader = null;
          try
          {
+            if(!config || config.prioritizeHUDToolsSyncOverSFE)
+            {
+               return;
+            }
+            if(config.prioritizexScalSyncOverFile && isSFEDefined())
+            {
+               pipboyEffects = this.topLevel.__SFCodeObj.call("xsGetPipboySTATSEffects");
+               decoder = new JsonDecoderAsync(pipboyEffects,false);
+               if(!decoder.process())
+               {
+                  ShowHUDMessage("JSONDecoder error: " + decoder.result);
+                  return;
+               }
+               processPipboyEffects(decoder.result);
+               refreshIconsConfig();
+               isSortReversed = false;
+               loadingTimeComp = 0;
+               timeSinceLastUpdate = 0;
+               return;
+            }
             loaderComplete = function(event:Event):void
             {
                var jsonData:Object;
@@ -816,7 +875,7 @@ package
                            return;
                         }
                         BuffData = jsonData;
-                        processEvents();
+                        processEffects();
                         refreshIconsConfig();
                         isSortReversed = false;
                         loadingTimeComp = 0;
@@ -881,7 +940,7 @@ package
       public function set timeSinceLastUpdate(value:Number) : void
       {
          this._lastUpdateTime = getTimer();
-         this._lastUpdateTimeDelta = new Date().time - (this.BuffData ? this.BuffData.time : 0);
+         this._lastUpdateTimeDelta = this.BuffData && this.BuffData.time != null ? new Date().time - this.BuffData.time : 0;
       }
       
       public function get timeSinceLastConfigUpdate() : Number
@@ -1185,12 +1244,18 @@ package
       
       public function getCustomEffectColor(name:String) : uint
       {
+         if(effectColorsCache[name] != null)
+         {
+            return effectColorsCache[name];
+         }
          var index:int = int(ArrayUtil.indexOfCaseInsensitiveString(config.customEffectColors.__KEYS__,name));
          if(index != -1)
          {
-            return config.customEffectColors[config.customEffectColors.__KEYS__[index]];
+            effectColorsCache[name] = config.customEffectColors[config.customEffectColors.__KEYS__[index]];
+            return effectColorsCache[name];
          }
-         return config.textColor;
+         effectColorsCache[name] = config.textColor;
+         return effectColorsCache[name];
       }
       
       public function applyEffectColor(name:String) : Boolean
@@ -1206,12 +1271,17 @@ package
       
       public function getCustomIcon(name:String) : *
       {
+         if(iconsCache[name] != null)
+         {
+            return iconsCache[name];
+         }
          var lowerCaseName:String = name.toLowerCase();
          for each(var iconType in config.iconsWidget.customIcons.__KEYS__)
          {
             var index:int = indexOfCaseSensitiveString(config.iconsWidget.customIcons[iconType],lowerCaseName);
             if(index != -1)
             {
+               iconsCache[name] = iconType;
                return iconType;
             }
          }
@@ -1224,16 +1294,22 @@ package
          {
             return 0;
          }
+         if(durationsCache[name] != null)
+         {
+            return durationsCache[name];
+         }
          var lowerCaseName:String = name.toLowerCase();
          for each(var duration in config.durationBar.customDurations.__KEYS__)
          {
             var index:int = indexOfCaseSensitiveString(config.durationBar.customDurations[duration],lowerCaseName);
             if(index != -1)
             {
-               return int(duration);
+               durationsCache[name] = int(duration);
+               return durationsCache[name];
             }
          }
-         return config.durationBar.maxDuration;
+         durationsCache[name] = config.durationBar.maxDuration;
+         return durationsCache[name];
       }
       
       public function addSeparator(data:String) : void
@@ -1352,13 +1428,136 @@ package
          return effects;
       }
       
-      public function processEvents() : void
+      public function processPipboyEffects(data:Object) : void
+      {
+         var t1:*;
+         var effect:*;
+         var subeff:*;
+         var errorCode:String;
+         var buffData:Object;
+         var remaining:Number;
+         var duration:Number;
+         try
+         {
+            if(!config)
+            {
+               return;
+            }
+            errorCode = "processPipboyEffects";
+            if(data && data.EffectsA)
+            {
+               t1 = Number(getTimer());
+               buffData = {"activeEffects":[]};
+               for each(effect in data.EffectsA)
+               {
+                  errorCode = "effect " + effect.Name;
+                  effect.text = String(effect.Name);
+                  effect.type = "";
+                  errorCode = "isValid";
+                  effect.isValid = !this.equippedPerks[effect.text] && this.isValidEffect(effect.type,effect.text);
+                  if(effect.isValid)
+                  {
+                     errorCode = "isShowSubEffects";
+                     effect.isShowSubEffects = !isHiddenSubEffectFor(effect.type,effect.text);
+                     errorCode = "SubEffects";
+                     effect.SubEffects = [];
+                     remaining = 0;
+                     duration = 0;
+                     for each(subeff in effect.EffectEntriesA)
+                     {
+                        if(subeff.remaining != null)
+                        {
+                           remaining = Math.max(remaining,subeff.remaining);
+                        }
+                        if(subeff.duration != null)
+                        {
+                           duration = Math.max(duration,subeff.duration);
+                        }
+                        errorCode = "subeff.push";
+                        if(effect.isShowSubEffects)
+                        {
+                           effect.SubEffects.push({
+                              "text":(subeff.magnitude == null || subeff.text.search(/\d/) != -1 ? subeff.text : (subeff.magnitude < 0 ? "" : "+") + (subeff.magnitude % 1 == 0 ? subeff.magnitude : subeff.magnitude.toFixed(2)) + (subeff.isPercentage ? "%" : "") + " " + subeff.text),
+                              "durationRemaining":(subeff.remaining != null ? subeff.remaining : 0)
+                           });
+                           errorCode = "subeff.isValid";
+                           effect.SubEffects[effect.SubEffects.length - 1].isValid = !isHiddenSubEffect(effect.SubEffects[effect.SubEffects.length - 1].text);
+                        }
+                     }
+                     if(effect.SubEffects.length == 0 || !config.showSubEffects || !effect.SubEffects.some(function(se:*):Boolean
+                     {
+                        return se.isValid;
+                     }))
+                     {
+                        effect.isShowSubEffects = false;
+                     }
+                     else
+                     {
+                        effect.SubEffects.sortOn("isValid",Array.DESCENDING | Array.NUMERIC);
+                     }
+                     errorCode = "duration";
+                     effect.textDuration = Math.round(remaining);
+                     effect.maxDuration = duration;
+                     errorCode = "isPermanentEffect";
+                     effect.isPermanentEffect = duration == 0;
+                     if(!effect.isPermanentEffect)
+                     {
+                        this.temporaryEffects[effect.text] = true;
+                     }
+                     else if(this.temporaryEffects[effect.text])
+                     {
+                        effect.isPermanentEffect = false;
+                     }
+                     if(effect.isPermanentEffect && config.hidePermanentEffects)
+                     {
+                        effect.isValid = false;
+                     }
+                     errorCode = "isDebuff";
+                     effect.isDebuff = indexOfCaseSensitiveString(config.debuffs,effect.text.toLowerCase()) != -1;
+                     errorCode = "icon";
+                     if(config.iconsWidget.enabled)
+                     {
+                        effect.icon = this.getCustomIcon(effect.text);
+                        if(effect.icon == null)
+                        {
+                           effect.icon = ICON_UNKNOWN;
+                           iconsCache[effect.text] = ICON_UNKNOWN;
+                        }
+                     }
+                     else
+                     {
+                        effect.icon = ICON_UNKNOWN;
+                     }
+                     errorCode = "textColor";
+                     effect.textColor = getCustomEffectColor(effect.text);
+                     errorCode = "push";
+                     buffData.activeEffects.push(effect);
+                  }
+               }
+               this.BuffData = buffData;
+               if(config.sortBy == SORT_BY_CUSTOM)
+               {
+                  this.BuffData.activeEffects = sortEffects(this.BuffData.activeEffects,true);
+               }
+               errorCode = "lastProcessEffectsTime";
+               this._lastProcessEffectsTime = getTimer() - t1;
+               errorCode = "isProcessEffects";
+               this._isProcessEffects = true;
+            }
+         }
+         catch(e:Error)
+         {
+            throw new Error(errorCode + ": " + e);
+         }
+      }
+      
+      public function processEffects() : void
       {
          var i:int;
          var t1:*;
          var effect:*;
          var subeff:*;
-         var errorCode:String = "processEvents";
+         var errorCode:String = "processEffects";
          try
          {
             if(this.BuffData && this.BuffData.activeEffects)
@@ -1389,6 +1588,10 @@ package
                   effect.isValid = this.isValidEffect(effect.type,effect.text);
                   if(config && effect.isValid)
                   {
+                     if(effect.isPermanentEffect && config.hidePermanentEffects)
+                     {
+                        effect.isValid = false;
+                     }
                      errorCode = "maxDuration";
                      effect.maxDuration = effect.isPermanentEffect ? 0 : this.getMaxDuration(effect.text);
                      errorCode = "icon";
@@ -1405,6 +1608,7 @@ package
                            {
                               effect.icon = ICON_UNKNOWN;
                            }
+                           iconsCache[effect.text] = effect.icon;
                         }
                      }
                      else
@@ -1451,10 +1655,10 @@ package
                {
                   this.BuffData.activeEffects = sortEffects(this.BuffData.activeEffects,true);
                }
-               errorCode = "lastProcessEventsTime";
-               this._lastProcessEventsTime = getTimer() - t1;
-               errorCode = "isProcessEvents";
-               this._isProcessEvents = true;
+               errorCode = "lastProcessEffectsTime";
+               this._lastProcessEffectsTime = getTimer() - t1;
+               errorCode = "isProcessEffects";
+               this._isProcessEffects = true;
             }
          }
          catch(e:Error)
@@ -1673,6 +1877,7 @@ package
          var add:String;
          var checkName:*;
          var format:*;
+         var useXSApi:Boolean;
          var effectDurationBars:Array = [];
          var expiredBuffsIndex:* = 1;
          var t1:* = getTimer();
@@ -1693,36 +1898,41 @@ package
             this.resetMessages();
             if(this.BuffData && this.BuffData.activeEffects)
             {
+               useXSApi = !config.prioritizeHUDToolsSyncOverSFE && Boolean(config.prioritizexScalSyncOverFile);
                _timeSinceLastUpdate = this.timeSinceLastUpdate;
                errorCode = "durationRemaining-splice";
                i = 0;
                while(i < this.BuffData.activeEffects.length)
                {
-                  if(!this.BuffData.activeEffects[i].isPermanentEffect && this.BuffData.activeEffects[i].durationRemaining < config.hideEffectsBelowDuration)
+                  if(this.BuffData.activeEffects[i].isValid)
                   {
-                     this.addExpiredBuff(BuffData.activeEffects[i].text);
-                     this.BuffData.activeEffects.splice(i,1);
-                  }
-                  else
-                  {
-                     if(this.BuffData.activeEffects[i].isValid)
+                     if(!this.BuffData.activeEffects[i].isPermanentEffect && this.BuffData.activeEffects[i].durationRemaining < config.hideEffectsBelowDuration)
                      {
-                        effectDurationRemaining = this.BuffData.activeEffects[i].textDuration - _timeSinceLastUpdate + this.loadingTimeComp;
-                        this.BuffData.activeEffects[i].durationRemaining = effectDurationRemaining;
-                        j = 0;
-                        while(j < this.BuffData.activeEffects[i].SubEffects.length)
-                        {
-                           if(!this.BuffData.activeEffects[i].isPermanentEffect)
-                           {
-                              this.BuffData.activeEffects[i].SubEffects[j].durationRemaining = effectDurationRemaining;
-                           }
-                           j++;
-                        }
+                        this.addExpiredBuff(BuffData.activeEffects[i].text);
+                        this.BuffData.activeEffects.splice(i,1);
                      }
                      else
                      {
-                        this.BuffData.activeEffects[i].durationRemaining = -1;
+                        effectDurationRemaining = this.BuffData.activeEffects[i].textDuration - _timeSinceLastUpdate + this.loadingTimeComp;
+                        this.BuffData.activeEffects[i].durationRemaining = effectDurationRemaining;
+                        if(!useXSApi)
+                        {
+                           j = 0;
+                           while(j < this.BuffData.activeEffects[i].SubEffects.length)
+                           {
+                              if(!this.BuffData.activeEffects[i].isPermanentEffect)
+                              {
+                                 this.BuffData.activeEffects[i].SubEffects[j].durationRemaining = effectDurationRemaining;
+                              }
+                              j++;
+                           }
+                        }
+                        i++;
                      }
+                  }
+                  else
+                  {
+                     this.BuffData.activeEffects[i].durationRemaining = -1;
                      i++;
                   }
                }
@@ -1737,7 +1947,7 @@ package
                displayMessage("topLevel: " + getQualifiedClassName(this.topLevel));
                displayMessage("isHudMenu: " + this.isHudMenu);
                displayMessage("isInMainMenu: " + this.isInMainMenu);
-               displayMessage("isProcessEvents: " + this._isProcessEvents);
+               displayMessage("isProcessEffects: " + this._isProcessEffects);
                displayMessage("BuffData: " + this.BuffData);
                if(this.BuffData != null)
                {
@@ -1936,7 +2146,7 @@ package
                   }
                   else if(add == "showLastDataProcessTime")
                   {
-                     displayMessage(config.formats.showLastDataProcessTime.replace(STRING_TIME,this._lastProcessEventsTime));
+                     displayMessage(config.formats.showLastDataProcessTime.replace(STRING_TIME,this._lastProcessEffectsTime));
                      applyColor(add);
                   }
                   else if(add == "showElapsedTime")
@@ -2311,20 +2521,23 @@ package
          {
             return true;
          }
-         if(config.hideTypes.length > 0)
+         if(type != "")
          {
-            var index:int = indexOfCaseSensitiveString(config.hideTypes,type.toLowerCase());
-            if(index != -1)
+            if(config.hideTypes.length > 0)
             {
-               return false;
+               var index:int = indexOfCaseSensitiveString(config.hideTypes,type.toLowerCase());
+               if(index != -1)
+               {
+                  return false;
+               }
             }
-         }
-         if(config.showTypes.length > 0)
-         {
-            index = indexOfCaseSensitiveString(config.showTypes,type.toLowerCase());
-            if(index != -1)
+            if(config.showTypes.length > 0)
             {
-               return true;
+               index = indexOfCaseSensitiveString(config.showTypes,type.toLowerCase());
+               if(index != -1)
+               {
+                  return true;
+               }
             }
          }
          var isStateHidden:Boolean = config.hideEffectsState == BuffsMeterConfig.STATE_HIDDEN;

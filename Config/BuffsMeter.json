@@ -30,6 +30,7 @@
 	"disableRealTimeEdit": false,
 	
 	"prioritizeHUDToolsSyncOverSFE": false, // HUDMODLOADER ONLY, DO NOT ENABLE THIS IF YOUR WIDGET IS LOADED IN OVERLAY LAYER - IT WILL STOP WORKING
+	"prioritizexScalSyncOverFile": false, // HUDMODLOADER ONLY, SEE MOD DESCRIPTION FOR MORE INFO
 	
 	
 	// PIPBOY SETTINGS

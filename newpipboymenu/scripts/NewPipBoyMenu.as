@@ -76,6 +76,8 @@ package
       
       public var prioritizeHUDToolsSyncOverSFE:Boolean = false;
       
+      public var prioritizexScalSyncOverFile:Boolean = false;
+      
       public var __SFCodeObj:Object = new Object();
       
       public var modLoaderCSL:Loader;
@@ -180,6 +182,7 @@ package
                   jsonData = new JSONDecoder(loader.data,false).getValue();
                   quickEffectsHotkey = Buttons.parseValue(jsonData.quickEffectsTabHotkey);
                   prioritizeHUDToolsSyncOverSFE = Boolean(jsonData.prioritizeHUDToolsSyncOverSFE);
+                  prioritizexScalSyncOverFile = Boolean(jsonData.prioritizexScalSyncOverFile);
                   NewPipboy_Header.SHOW_ALL_TABS = Boolean(jsonData.showAllPipboyTabs);
                   if(jsonData.showAllPipboyTabsFormat != null && jsonData.showAllPipboyTabsFormat is String)
                   {
@@ -247,6 +250,10 @@ package
       
       private function savePipBuffDataSFE(message:String = "savePipBuffDataSFE") : void
       {
+         if(prioritizexScalSyncOverFile)
+         {
+            return;
+         }
          if(this.lastPipboyChangeData == null)
          {
             GlobalFunc.ShowHUDMessage("[BuffsMeter] ERROR: No effects data");
